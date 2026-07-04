@@ -24,7 +24,7 @@ type ModelSettingsPanelProps = {
   onResponseSettingsApply: (
     snapshot: Gpt4oSnapshotLabel,
     settings: ResponseSettingsBySnapshot[Gpt4oSnapshotLabel],
-  ) => void;
+  ) => Promise<{ error: string | null }>;
   onSelectedSnapshotChange: (snapshot: Gpt4oSnapshotLabel) => void;
   open: boolean;
   responseSettingsBySnapshot: ResponseSettingsBySnapshot;
@@ -46,7 +46,7 @@ export function ModelSettingsPanel({
   const [responseSettingsErrors, setResponseSettingsErrors] =
     useState<ResponseSettingsFieldErrors>({});
   const [responseSettingsStatus, setResponseSettingsStatus] = useState<
-    "idle" | "saved" | "saving"
+    "error" | "idle" | "saved" | "saving"
   >("idle");
   const selectedAppliedResponseSettings =
     responseSettingsBySnapshot[selectedSnapshot];
@@ -55,6 +55,7 @@ export function ModelSettingsPanel({
   const responseSettingsDirty = !isResponseSettingsDraftApplied(
     selectedDraftResponseSettings,
     selectedAppliedResponseSettings,
+    selectedSnapshot,
   );
   const hasAnyUnsavedResponseSettings = Object.entries(
     draftSettingsBySnapshot,
@@ -63,6 +64,7 @@ export function ModelSettingsPanel({
       !isResponseSettingsDraftApplied(
         draft,
         responseSettingsBySnapshot[snapshot as Gpt4oSnapshotLabel],
+        snapshot as Gpt4oSnapshotLabel,
       ),
   );
 
@@ -108,8 +110,11 @@ export function ModelSettingsPanel({
     setResponseSettingsStatus("idle");
   }
 
-  function handleResponseSettingsSave() {
-    const result = validateResponseSettingsDraft(selectedDraftResponseSettings);
+  async function handleResponseSettingsSave() {
+    const result = validateResponseSettingsDraft(
+      selectedDraftResponseSettings,
+      selectedSnapshot,
+    );
 
     if (result.error || !result.settings) {
       setResponseSettingsErrors(result.fieldErrors);
@@ -119,11 +124,13 @@ export function ModelSettingsPanel({
 
     setResponseSettingsErrors({});
     setResponseSettingsStatus("saving");
-    onResponseSettingsApply(selectedSnapshot, result.settings);
 
-    window.setTimeout(() => {
-      setResponseSettingsStatus("saved");
-    }, 150);
+    const saveResult = await onResponseSettingsApply(
+      selectedSnapshot,
+      result.settings,
+    );
+
+    setResponseSettingsStatus(saveResult.error ? "error" : "saved");
   }
 
   return (
@@ -137,7 +144,8 @@ export function ModelSettingsPanel({
                 設定 &gt; モデル
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-sm leading-6 text-muted-foreground">
-                生成に使うモデルと、次回送信・再生成に反映される設定です。
+                OpenAI Responses
+                APIで開発者が調整できるパラメータを、日本語の解説付きで設定できます。設定はスナップショットごとにアカウントへ保存されます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -156,7 +164,7 @@ export function ModelSettingsPanel({
             <section className="rounded-2xl border border-border/70 bg-card/70 p-3">
               <h2 className="text-sm font-semibold leading-6">選択中モデル</h2>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                チャット上部、メッセージ送信、回答の再生成で同じモデルを使います。
+                チャット上部、メッセージ送信、回答の再生成で同じモデルを使います。設定はモデルごとに分かれています。
               </p>
               <ModelSnapshotSelect
                 buttonClassName="mt-3 w-full"
@@ -171,7 +179,7 @@ export function ModelSettingsPanel({
               fieldErrors={responseSettingsErrors}
               onDiscard={handleResponseSettingsDiscard}
               onDraftSettingsChange={handleResponseSettingsDraftChange}
-              onSave={handleResponseSettingsSave}
+              onSave={() => void handleResponseSettingsSave()}
               saveStatus={responseSettingsStatus}
               selectedSnapshot={selectedSnapshot}
             />

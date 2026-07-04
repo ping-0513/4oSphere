@@ -6,6 +6,7 @@ import { withAttachmentSignedUrls } from "@/lib/attachments-server";
 import { getAuthenticatedAppContext } from "@/lib/auth";
 import { getVisibleChatById, listVisibleChats } from "@/lib/chats";
 import { listVisibleChatMessages } from "@/lib/messages";
+import { loadUserSettings } from "@/lib/openai/user-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +29,10 @@ export default async function ChatPage({ params }: ChatPageProps) {
     );
   }
 
-  const [chats, currentChat] = await Promise.all([
+  const [chats, currentChat, userSettings] = await Promise.all([
     listVisibleChats(auth.supabase),
     getVisibleChatById(auth.supabase, chatId),
+    loadUserSettings(auth.supabase),
   ]);
 
   if (!currentChat) {
@@ -46,6 +48,7 @@ export default async function ChatPage({ params }: ChatPageProps) {
     <AppShell
       chats={chats}
       currentChat={currentChat}
+      initialUserSettings={userSettings}
       messages={messages}
       profile={auth.profile}
     />

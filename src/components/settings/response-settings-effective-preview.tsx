@@ -23,6 +23,63 @@ function SummaryRow({ label, value }: SummaryRowProps) {
   );
 }
 
+const OPTIONAL_ROW_DEFINITIONS: {
+  label: string;
+  getValue: (settings: ResponseSettings) => string | null;
+}[] = [
+  {
+    label: "max_output_tokens / 最大出力トークン",
+    getValue: (settings) =>
+      settings.maxOutputTokens === null
+        ? null
+        : settings.maxOutputTokens.toLocaleString(),
+  },
+  {
+    label: "temperature / 温度サンプリング",
+    getValue: (settings) =>
+      settings.temperature === null ? null : String(settings.temperature),
+  },
+  {
+    label: "top_p / 候補範囲",
+    getValue: (settings) =>
+      settings.topP === null ? null : String(settings.topP),
+  },
+  {
+    label: "truncation / コンテキスト切り詰め",
+    getValue: (settings) => settings.truncation,
+  },
+  {
+    label: "text.format / 応答形式",
+    getValue: (settings) =>
+      settings.textFormat === null
+        ? null
+        : settings.textFormat.type === "json_schema"
+          ? `json_schema（${settings.textFormat.name}）`
+          : settings.textFormat.type,
+  },
+  {
+    label: "service_tier / サービス階層",
+    getValue: (settings) => settings.serviceTier,
+  },
+  {
+    label: "prompt_cache_key / キャッシュキー",
+    getValue: (settings) => (settings.promptCacheKey ? "設定済み" : null),
+  },
+  {
+    label: "prompt_cache_retention / キャッシュ保持",
+    getValue: (settings) => settings.promptCacheRetention,
+  },
+  {
+    label: "safety_identifier / 安全識別子",
+    getValue: (settings) => (settings.safetyIdentifier ? "設定済み" : null),
+  },
+  {
+    label: "metadata / メタデータ",
+    getValue: (settings) =>
+      settings.metadata ? `${Object.keys(settings.metadata).length}件` : null,
+  },
+];
+
 export function ResponseSettingsEffectivePreview({
   appliedSettings,
   dirty,
@@ -33,7 +90,7 @@ export function ResponseSettingsEffectivePreview({
     ...(appliedSettings.developerInstructions.trim()
       ? [
           {
-            label: "Developer instructions / 開発者指示",
+            label: "instructions / 開発者指示",
             value: "設定済み",
           },
         ]
@@ -41,49 +98,24 @@ export function ResponseSettingsEffectivePreview({
     ...(appliedSettings.customUserInstructions.trim()
       ? [
           {
-            label: "Custom user instructions / カスタム指示",
+            label: "カスタム指示",
             value: "設定済み",
           },
         ]
       : []),
-    ...(appliedSettings.maxOutputTokens === null
-      ? []
-      : [
-          {
-            label: "max_output_tokens / 最大出力トークン",
-            value: appliedSettings.maxOutputTokens.toLocaleString(),
-          },
-        ]),
-    ...(appliedSettings.temperature === null
-      ? []
-      : [
-          {
-            label: "temperature / 温度サンプリング",
-            value: String(appliedSettings.temperature),
-          },
-        ]),
-    ...(appliedSettings.topP === null
-      ? []
-      : [
-          {
-            label: "top_p / 候補範囲",
-            value: String(appliedSettings.topP),
-          },
-        ]),
+    ...OPTIONAL_ROW_DEFINITIONS.flatMap((definition) => {
+      const value = definition.getValue(appliedSettings);
+
+      return value === null ? [] : [{ label: definition.label, value }];
+    }),
     { label: "store / OpenAI側保存", value: "false 固定" },
-    { label: "stream / ストリーミング", value: "false 固定" },
+    { label: "stream / ストリーミング", value: "true 固定" },
     { label: "tools / ツール", value: "[] 固定" },
     { label: "tool_choice / ツール選択", value: "none 固定" },
   ];
-  const defaultRows = [
-    ...(appliedSettings.maxOutputTokens === null
-      ? ["max_output_tokens / 最大出力トークン"]
-      : []),
-    ...(appliedSettings.temperature === null
-      ? ["temperature / 温度サンプリング"]
-      : []),
-    ...(appliedSettings.topP === null ? ["top_p / 候補範囲"] : []),
-  ];
+  const defaultRows = OPTIONAL_ROW_DEFINITIONS.flatMap((definition) =>
+    definition.getValue(appliedSettings) === null ? [definition.label] : [],
+  );
 
   return (
     <section className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-400/5 p-3">
@@ -110,9 +142,6 @@ export function ResponseSettingsEffectivePreview({
         <h4 className="text-xs font-semibold leading-5 text-foreground">
           次回APIへ送る設定
         </h4>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          開発者指示とカスタム指示は、保存済みの内容がある場合だけ「設定済み」と表示します。本文自体は表示しません。
-        </p>
         <ul className="mt-2 grid gap-2">
           {sentRows.map((row) => (
             <SummaryRow key={row.label} {...row} />
@@ -143,7 +172,7 @@ export function ResponseSettingsEffectivePreview({
 
       <p className="text-xs leading-5 text-muted-foreground">
         この要約にAPI
-        key、通常メッセージ本文、会話履歴本文は表示しません。タイトル自動生成と回答候補の切り替えには反映されません。
+        key、通常メッセージ本文、会話履歴本文は表示しません。タイトル自動生成には反映されません。
       </p>
     </section>
   );

@@ -4,6 +4,7 @@ import type { ResponseInput } from "openai/resources/responses/responses";
 
 import { createOpenAiClient } from "@/lib/openai/client";
 import {
+  buildOptionalResponseRequestParams,
   composeResponseInstructions,
   type ResponseSettings,
 } from "@/lib/openai/response-settings";
@@ -67,20 +68,12 @@ export async function streamAssistantResponse({
       {
         input,
         instructions,
-        ...(responseSettings.maxOutputTokens === null
-          ? {}
-          : { max_output_tokens: responseSettings.maxOutputTokens }),
         model: apiModelId,
         store: false,
         stream: true,
-        ...(responseSettings.temperature === null
-          ? {}
-          : { temperature: responseSettings.temperature }),
         tool_choice: "none",
         tools: [],
-        ...(responseSettings.topP === null
-          ? {}
-          : { top_p: responseSettings.topP }),
+        ...buildOptionalResponseRequestParams(responseSettings),
       },
       { signal },
     );

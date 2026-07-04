@@ -227,7 +227,10 @@ export async function POST(request: Request) {
     return errorResponse("リクエスト内容が正しくありません。", 400);
   }
 
-  const settingsResult = validateResponseSettings(body.settings ?? {});
+  const settingsResult = validateResponseSettings(
+    body.settings ?? {},
+    selectedSnapshot,
+  );
 
   if (settingsResult.error || !settingsResult.settings) {
     return errorResponse(

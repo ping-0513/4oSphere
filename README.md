@@ -132,23 +132,37 @@ cancelled or failed attempt can be retried. Until branch/edit/resend support
 exists, regenerate and variant switching are intentionally limited to the
 latest visible turn.
 
-The Settings > Model panel edits the settings that are actually used by the
-current chat generation path: the GPT-4o snapshot, developer instructions,
-custom user instructions, and the optional `max_output_tokens`, `temperature`,
-and `top_p` values. Optional numeric settings start unset; the UI sends them
-only after the user explicitly enables and enters a valid value, otherwise the
-OpenAI API default is used. Applied settings are restored within the same
-browser tab through `sessionStorage`; they are not account or database
-settings. The settings used for a generated response are written to
-`assistant_response_variants.settings_snapshot`. Title generation keeps its
-fixed prompt and model and does not use these chat response settings. The
-panel also shows a Japanese summary of the applied settings that will be used
-by the next normal send or regenerate; it never displays API keys, instruction
-contents, user-message contents, or conversation-history contents.
+The Settings > Model panel exposes, with plain-Japanese guidance (what it is /
+what changes / when to use / recommendation / risk), every Responses API
+parameter that is meaningful for the gpt-4o chat path and wires each one into
+the actual request: the snapshot (`model`), `instructions` (developer +
+custom-instruction composition), `temperature`, `top_p`, `max_output_tokens`
+(per-snapshot ceiling: 4,096 for 4o-0513, 16,384 for 4o-0806/1120),
+`truncation`, `text.format` (text / json_object / json_schema with a strict
+schema editor; json_schema is shown disabled for 4o-0513), `service_tier`
+(auto/default/priority; flex and scale are excluded as not offered for
+gpt-4o), `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`,
+and `metadata` (up to 16 pairs). Optional values start unset and are only sent
+after the user explicitly sets them; otherwise the OpenAI API default applies.
 
-The former display-only "API setting taxonomy" inventory (24 categories of
-placeholder rows describing unimplemented API surfaces) has been removed in
-favor of a functional settings panel that will grow parameter by parameter.
+Fixed values (`store:false`, `stream:true`, `tools:[]`, `tool_choice:'none'`,
+`parallel_tool_calls` unused) are displayed as read-only rows with their
+reasons, and API parameters that are intentionally not exposed
+(`top_logprobs`, `background`, `previous_response_id`/`conversation`,
+`reasoning.*`/`text.verbosity`, `prompt`, `include`/`stream_options`, `user`,
+`moderation`/`context_management`, and the Chat-Completions-only sampling
+penalties) are listed in the panel with the exact reason for each.
+
+Settings are stored per account in the `user_settings` table (single
+versioned jsonb payload, one row per user, RLS-scoped, written via the
+`save_user_settings` RPC) and load on every page view, so they survive
+logout and apply across devices. The selected snapshot is persisted too.
+The parameters used for a generated response are written to
+`assistant_response_variants.settings_snapshot` with schema version 3. Title
+generation keeps its fixed prompt and model and does not use these settings.
+The panel also shows a Japanese summary of the applied settings used by the
+next send or regenerate; it never displays API keys, instruction contents,
+user-message contents, or conversation-history contents.
 
 ## Verification
 

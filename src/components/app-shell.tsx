@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { saveUserSettingsAction } from "@/app/chat/settings-actions";
 import { AppSidebar } from "@/components/app-sidebar";
 import type { PendingImage } from "@/components/attachment-picker";
 import { ChatComposer } from "@/components/chat-composer";
@@ -12,15 +13,11 @@ import { ModelSettingsPanel } from "@/components/settings/model-settings-panel";
 import { uploadChatImages, type AttachmentDescriptor } from "@/lib/attachments";
 import { getChatDisplayTitle } from "@/lib/chat-display";
 import { useChatStream } from "@/lib/chat-stream/use-chat-stream";
-import { DEFAULT_GPT_4O_SNAPSHOT } from "@/lib/openai/models";
+import type { ResponseSettings } from "@/lib/openai/response-settings";
 import {
-  createDefaultResponseSettingsBySnapshot,
-  parseResponseSettingsBySnapshotSessionValue,
-  RESPONSE_SETTINGS_SESSION_STORAGE_KEY,
-  serializeResponseSettingsBySnapshotForSession,
-  type ResponseSettingsBySnapshot,
-  type ResponseSettings,
-} from "@/lib/openai/response-settings";
+  USER_SETTINGS_SCHEMA_VERSION,
+  type UserSettingsPayload,
+} from "@/lib/openai/user-settings";
 import type { AuthenticatedProfile } from "@/types/auth";
 import type {
   ChatListItem,
@@ -32,6 +29,7 @@ import type {
 type AppShellProps = {
   chats: ChatListItem[];
   currentChat: CurrentChat | null;
+  initialUserSettings: UserSettingsPayload;
   messages: PersistedChatMessage[];
   profile: AuthenticatedProfile;
 };
@@ -39,16 +37,17 @@ type AppShellProps = {
 export function AppShell({
   chats,
   currentChat,
+  initialUserSettings,
   messages,
   profile,
 }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedSnapshot, setSelectedSnapshot] = useState(
-    DEFAULT_GPT_4O_SNAPSHOT,
+    initialUserSettings.selectedSnapshot,
   );
   const [responseSettingsBySnapshot, setResponseSettingsBySnapshot] = useState(
-    () => createDefaultResponseSettingsBySnapshot(),
+    () => initialUserSettings.responseSettingsBySnapshot,
   );
   const selectedResponseSettings = responseSettingsBySnapshot[selectedSnapshot];
   const chatStream = useChatStream({
@@ -104,52 +103,56 @@ export function AppShell({
     [chatStream, currentChat],
   );
 
-  useEffect(() => {
-    let storedSettings: ResponseSettingsBySnapshot | null = null;
-
-    try {
-      storedSettings = parseResponseSettingsBySnapshotSessionValue(
-        window.sessionStorage.getItem(RESPONSE_SETTINGS_SESSION_STORAGE_KEY),
-      );
-    } catch {
-      storedSettings = null;
-    }
-
-    if (storedSettings) {
-      const restoreTimer = window.setTimeout(() => {
-        setResponseSettingsBySnapshot(storedSettings);
-      }, 0);
-
-      return () => window.clearTimeout(restoreTimer);
-    }
-  }, []);
   const openSettings = useCallback(() => {
     setSettingsOpen(true);
   }, []);
   const handleSettingsOpenChange = useCallback((open: boolean) => {
     setSettingsOpen(open);
   }, []);
-  const handleResponseSettingsApply = useCallback(
-    (snapshot: Gpt4oSnapshotLabel, settings: ResponseSettings) => {
-      setResponseSettingsBySnapshot((current) => {
-        const next = {
-          ...current,
-          [snapshot]: settings,
-        };
-
-        try {
-          window.sessionStorage.setItem(
-            RESPONSE_SETTINGS_SESSION_STORAGE_KEY,
-            serializeResponseSettingsBySnapshotForSession(next),
-          );
-        } catch {
-          // Applied settings still live in AppShell state for this mounted app.
-        }
-
-        return next;
-      });
-    },
+  const persistUserSettings = useCallback(
+    (
+      bySnapshot: typeof responseSettingsBySnapshot,
+      snapshot: Gpt4oSnapshotLabel,
+    ) =>
+      saveUserSettingsAction(
+        JSON.stringify({
+          responseSettingsBySnapshot: bySnapshot,
+          schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
+          selectedSnapshot: snapshot,
+        }),
+      ),
     [],
+  );
+  const handleResponseSettingsApply = useCallback(
+    async (snapshot: Gpt4oSnapshotLabel, settings: ResponseSettings) => {
+      const next = { ...responseSettingsBySnapshot, [snapshot]: settings };
+
+      try {
+        const result = await persistUserSettings(next, selectedSnapshot);
+
+        if (!result.success) {
+          return { error: result.error ?? "設定を保存できませんでした。" };
+        }
+      } catch {
+        return { error: "設定を保存できませんでした。" };
+      }
+
+      setResponseSettingsBySnapshot(next);
+
+      return { error: null };
+    },
+    [persistUserSettings, responseSettingsBySnapshot, selectedSnapshot],
+  );
+  const handleSelectedSnapshotChange = useCallback(
+    (snapshot: Gpt4oSnapshotLabel) => {
+      setSelectedSnapshot(snapshot);
+      // Persist the model choice quietly; a failure only loses the
+      // cross-device preference, not the in-page selection.
+      void persistUserSettings(responseSettingsBySnapshot, snapshot).catch(
+        () => undefined,
+      );
+    },
+    [persistUserSettings, responseSettingsBySnapshot],
   );
 
   return (
@@ -175,7 +178,7 @@ export function AppShell({
             currentChat ? getChatDisplayTitle(currentChat.title) : null
           }
           onMenuClick={() => setDrawerOpen(true)}
-          onSelectedSnapshotChange={setSelectedSnapshot}
+          onSelectedSnapshotChange={handleSelectedSnapshotChange}
           selectedSnapshot={selectedSnapshot}
         />
         <MessageList
@@ -201,7 +204,7 @@ export function AppShell({
         <ModelSettingsPanel
           onOpenChange={handleSettingsOpenChange}
           onResponseSettingsApply={handleResponseSettingsApply}
-          onSelectedSnapshotChange={setSelectedSnapshot}
+          onSelectedSnapshotChange={handleSelectedSnapshotChange}
           open={settingsOpen}
           responseSettingsBySnapshot={responseSettingsBySnapshot}
           selectedSnapshot={selectedSnapshot}
