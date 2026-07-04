@@ -9,6 +9,7 @@ import { MessageList } from "@/components/message-list";
 import { MobileDrawer } from "@/components/mobile-drawer";
 import { ModelSettingsPanel } from "@/components/settings/model-settings-panel";
 import { getChatDisplayTitle } from "@/lib/chat-display";
+import { useChatStream } from "@/lib/chat-stream/use-chat-stream";
 import { DEFAULT_GPT_4O_SNAPSHOT } from "@/lib/openai/models";
 import {
   createDefaultResponseSettingsBySnapshot,
@@ -48,6 +49,35 @@ export function AppShell({
     () => createDefaultResponseSettingsBySnapshot(),
   );
   const selectedResponseSettings = responseSettingsBySnapshot[selectedSnapshot];
+  const chatStream = useChatStream({
+    responseSettings: selectedResponseSettings,
+    selectedSnapshot,
+  });
+  const { reconcile } = chatStream;
+
+  useEffect(() => {
+    reconcile(messages);
+  }, [messages, reconcile]);
+
+  const handleSend = useCallback(
+    (content: string) => {
+      if (!currentChat) {
+        return Promise.resolve(false);
+      }
+
+      return chatStream.send(currentChat.id, content);
+    },
+    [chatStream, currentChat],
+  );
+  const handleRegenerate = useCallback(
+    (turnId: string) => {
+      if (currentChat) {
+        void chatStream.regenerate(currentChat.id, turnId);
+      }
+    },
+    [chatStream, currentChat],
+  );
+
   useEffect(() => {
     let storedSettings: ResponseSettingsBySnapshot | null = null;
 
@@ -125,14 +155,19 @@ export function AppShell({
         <MessageList
           currentChat={currentChat}
           messages={messages}
-          responseSettings={selectedResponseSettings}
-          selectedSnapshot={selectedSnapshot}
+          onRegenerate={handleRegenerate}
+          stream={chatStream.state}
         />
         {currentChat ? (
           <ChatComposer
-            chatId={currentChat.id}
-            responseSettings={selectedResponseSettings}
-            selectedSnapshot={selectedSnapshot}
+            busy={chatStream.state.phase !== "idle"}
+            onSend={handleSend}
+            onStop={chatStream.stop}
+            streamError={chatStream.state.error}
+            streaming={
+              chatStream.state.phase === "streaming" ||
+              chatStream.state.phase === "starting"
+            }
           />
         ) : null}
       </section>

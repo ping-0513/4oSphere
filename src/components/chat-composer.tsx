@@ -1,22 +1,24 @@
 "use client";
 
-import { Globe, ImagePlus, Mic } from "lucide-react";
+import { ImagePlus, Mic } from "lucide-react";
 
 import { MessageComposerForm } from "@/components/message-composer-form";
 import { Button } from "@/components/ui/button";
-import type { ResponseSettings } from "@/lib/openai/response-settings";
-import type { Gpt4oSnapshotLabel } from "@/types/chat";
 
 type ChatComposerProps = {
-  chatId: string;
-  responseSettings: ResponseSettings;
-  selectedSnapshot: Gpt4oSnapshotLabel;
+  busy: boolean;
+  onSend: (content: string) => Promise<boolean>;
+  onStop: () => void;
+  streamError: string | null;
+  streaming: boolean;
 };
 
 export function ChatComposer({
-  chatId,
-  responseSettings,
-  selectedSnapshot,
+  busy,
+  onSend,
+  onStop,
+  streamError,
+  streaming,
 }: ChatComposerProps) {
   return (
     <footer className="shrink-0 border-t border-border/70 bg-background/90 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur md:px-6">
@@ -42,24 +44,16 @@ export function ChatComposer({
           >
             <Mic aria-hidden="true" className="size-4" />
           </Button>
-          <Button
-            aria-label="Web 検索はまだ利用できません"
-            className="rounded-2xl"
-            disabled
-            size="icon"
-            title="Web 検索はまだ利用できません"
-            variant="outline"
-          >
-            <Globe aria-hidden="true" className="size-4" />
-          </Button>
           <p className="ml-1 text-xs leading-5 text-muted-foreground">
-            画像・音声・Web検索はまだ利用できません。
+            画像・音声入力は準備中です。
           </p>
         </div>
         <MessageComposerForm
-          chatId={chatId}
-          responseSettings={responseSettings}
-          selectedSnapshot={selectedSnapshot}
+          busy={busy}
+          onSend={onSend}
+          onStop={onStop}
+          streamError={streamError}
+          streaming={streaming}
         />
       </div>
     </footer>

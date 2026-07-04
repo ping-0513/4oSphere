@@ -1,11 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { listVisibleChatMessages } from "@/lib/messages";
-import type {
-  AssistantGenerationResult,
-  ConversationMessage,
-  RegeneratedAssistantResponseInsertResult,
-} from "@/types/chat";
+import type { ConversationMessage } from "@/types/chat";
 
 export class AssistantVariantError extends Error {
   constructor() {
@@ -63,11 +59,10 @@ export async function getLatestTurnRegenerationContext(
   const targetUserMessage = messages.find(
     (message) => message.turnId === turnId && message.role === "user",
   );
-  const targetAssistantMessage = messages.find(
-    (message) => message.turnId === turnId && message.role === "assistant",
-  );
 
-  if (!targetUserMessage || !targetAssistantMessage) {
+  // A completed assistant response is not required: regeneration must also
+  // recover turns whose previous attempt was cancelled or failed.
+  if (!targetUserMessage) {
     throw new AssistantVariantError();
   }
 
@@ -89,35 +84,6 @@ export async function getLatestTurnRegenerationContext(
     chatId: targetTurn.chat_id,
     conversation,
   };
-}
-
-export async function saveRegeneratedAssistantResponse(
-  supabase: SupabaseClient,
-  turnId: string,
-  result: AssistantGenerationResult,
-) {
-  const { data, error } = await supabase.rpc(
-    "save_regenerated_assistant_response",
-    {
-      p_api_model_id: result.apiModelId,
-      p_content_raw: result.contentRaw,
-      p_input_tokens: result.inputTokens,
-      p_latency_ms: result.latencyMs,
-      p_output_tokens: result.outputTokens,
-      p_selected_model_snapshot: result.selectedSnapshot,
-      p_settings_snapshot: result.settingsSnapshot,
-      p_turn_id: turnId,
-    },
-  );
-  const saved = data?.[0] as
-    | RegeneratedAssistantResponseInsertResult
-    | undefined;
-
-  if (error || !saved) {
-    throw new AssistantVariantError();
-  }
-
-  return saved;
 }
 
 export async function setActiveAssistantResponseVariant(

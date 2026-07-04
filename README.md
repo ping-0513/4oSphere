@@ -82,12 +82,24 @@ User messages are saved through the authenticated-only
 the message turn and user message atomically, and updates the chat ordering
 timestamp.
 
-After a user message is saved, the server calls the OpenAI Responses API
-without streaming or tools. The selected GPT-4o snapshot is validated against
-the three supported formal model IDs, and the completed assistant response plus
-its active-variant pointer are saved atomically through the authenticated-only
-`save_initial_assistant_response` RPC. OpenAI response storage is disabled with
-`store: false`; the Supabase database remains the conversation source of truth.
+Assistant responses stream token-by-token. Send and regenerate share the
+`POST /api/chat/stream` route handler, which authenticates the user, persists
+the user message (for send), then calls the OpenAI Responses API with
+`stream: true` and forwards `output_text` deltas to the browser as SSE events.
+Persistence is two-phase through authenticated-only RPCs: `start_assistant_response`
+inserts a `status='streaming'` variant and points the turn's active variant at
+it, and `finalize_assistant_response` transitions the row to `completed`,
+`cancelled`, or `failed` when the stream ends. OpenAI response storage stays
+disabled with `store: false`; the Supabase database remains the conversation
+source of truth.
+
+The composer's send button becomes a stop button while streaming. Stopping
+aborts the request; if any text has streamed, the partial response is saved
+with `status='cancelled'` and rendered with a 「生成を停止しました」 badge, and
+the turn can be regenerated. Rows left in `streaming` by a crashed server are
+closed as `failed` (after 3 minutes) the next time a generation starts on that
+turn, and the message list falls back to the newest visible variant when the
+active pointer references an invisible one.
 
 After the first user message and assistant response are saved, the server makes
 a best-effort title-generation request with the fixed
@@ -96,15 +108,14 @@ title is still `New chat`, so a manual rename is not overwritten. Generated
 titles are rejected unless they are a single safe line of at most 40
 characters. A title-generation failure does not fail the saved conversation.
 
-User edit, streaming, tools, and title-regeneration UI remain deferred.
+User edit, tools, and title-regeneration UI remain deferred.
 
-Phase 3C adds non-streaming assistant-response regeneration and active-variant
-switching. Regeneration appends a completed `assistant_response_variants` row
-to the same turn and atomically selects it; it does not create another user
-message or message turn. Until branch/edit/resend support exists, regenerate
-and variant switching are intentionally limited to the latest visible turn.
-Older turns and user-only turns without a completed active assistant response
-cannot be operated on.
+Regeneration appends an `assistant_response_variants` row to the same turn and
+atomically selects it; it does not create another user message or message
+turn. Regeneration no longer requires a completed active response, so a
+cancelled or failed attempt can be retried. Until branch/edit/resend support
+exists, regenerate and variant switching are intentionally limited to the
+latest visible turn.
 
 The Settings > Model panel edits the settings that are actually used by the
 current chat generation path: the GPT-4o snapshot, developer instructions,

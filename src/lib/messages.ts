@@ -1,11 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type {
-  AssistantGenerationResult,
-  AssistantResponseInsertResult,
   AssistantResponseVariantRow,
   ConversationMessage,
   PersistedChatMessage,
+  StartedAssistantResponse,
   TurnActiveVariantRow,
   UserMessageInsertResult,
   UserMessageRow,
@@ -81,35 +80,77 @@ export async function createUserMessageTurn(
   return result;
 }
 
-export async function saveInitialAssistantResponse(
-  supabase: SupabaseClient,
-  turnId: string,
-  result: AssistantGenerationResult,
-) {
-  const { data, error } = await supabase.rpc(
-    "save_initial_assistant_response",
-    {
-      p_api_model_id: result.apiModelId,
-      p_content_raw: result.contentRaw,
-      p_input_tokens: result.inputTokens,
-      p_latency_ms: result.latencyMs,
-      p_output_tokens: result.outputTokens,
-      p_selected_model_snapshot: result.selectedSnapshot,
-      p_settings_snapshot: result.settingsSnapshot,
-      p_turn_id: turnId,
-    },
-  );
+export type StartAssistantResponseParams = {
+  turnId: string;
+  apiModelId: string;
+  selectedSnapshot: string;
+  settingsSnapshot: unknown;
+};
 
-  if (error || typeof data !== "string") {
+export async function startAssistantResponse(
+  supabase: SupabaseClient,
+  params: StartAssistantResponseParams,
+): Promise<StartedAssistantResponse> {
+  const { data, error } = await supabase.rpc("start_assistant_response", {
+    p_api_model_id: params.apiModelId,
+    p_selected_model_snapshot: params.selectedSnapshot,
+    p_settings_snapshot: params.settingsSnapshot,
+    p_turn_id: params.turnId,
+  });
+  const result = data?.[0] as
+    | { assistant_response_variant_id: string; variant_index: number }
+    | undefined;
+
+  if (error || !result) {
+    if (error?.message?.includes("generation_in_progress")) {
+      throw new MessagePersistenceError(
+        "unavailable",
+        "この回答は現在生成中です。完了を待ってから操作してください。",
+      );
+    }
+
     throw new MessagePersistenceError(
-      "unknown",
-      "メッセージは保存されましたが、応答生成に失敗しました。",
+      "unavailable",
+      "応答の生成を開始できませんでした。",
     );
   }
 
   return {
-    assistant_response_variant_id: data,
-  } satisfies AssistantResponseInsertResult;
+    variantId: result.assistant_response_variant_id,
+    variantIndex: result.variant_index,
+  };
+}
+
+export type FinalizeAssistantResponseParams = {
+  variantId: string;
+  contentRaw: string;
+  status: "cancelled" | "completed" | "failed";
+  inputTokens: number | null;
+  outputTokens: number | null;
+  latencyMs: number | null;
+};
+
+export async function finalizeAssistantResponse(
+  supabase: SupabaseClient,
+  params: FinalizeAssistantResponseParams,
+) {
+  const { data, error } = await supabase.rpc("finalize_assistant_response", {
+    p_assistant_response_variant_id: params.variantId,
+    p_content_raw: params.contentRaw,
+    p_input_tokens: params.inputTokens,
+    p_latency_ms: params.latencyMs,
+    p_output_tokens: params.outputTokens,
+    p_status: params.status,
+  });
+
+  if (error || typeof data !== "string") {
+    throw new MessagePersistenceError(
+      "unknown",
+      "応答の保存に失敗しました。",
+    );
+  }
+
+  return data;
 }
 
 export async function listVisibleChatMessages(
@@ -140,10 +181,10 @@ export async function listVisibleChatMessages(
     supabase
       .from("assistant_response_variants")
       .select(
-        "id,turn_id,variant_index,content_raw,api_model_id,input_tokens,output_tokens,estimated_cost,latency_ms,created_at",
+        "id,turn_id,variant_index,content_raw,status,api_model_id,input_tokens,output_tokens,estimated_cost,latency_ms,created_at",
       )
       .eq("chat_id", chatId)
-      .eq("status", "completed")
+      .in("status", ["completed", "cancelled"])
       .is("deleted_at", null),
   ]);
 
@@ -183,6 +224,7 @@ export async function listVisibleChatMessages(
         | "turn_id"
         | "variant_index"
         | "content_raw"
+        | "status"
         | "api_model_id"
         | "input_tokens"
         | "output_tokens"
@@ -232,9 +274,16 @@ export async function listVisibleChatMessages(
     ];
 
     const activeVariantId = activeVariantIdsByTurnId.get(turn.id);
-    const activeVariant = activeVariantId
-      ? assistantVariantsById.get(activeVariantId)
+    // The active pointer can reference a variant that is not visible (still
+    // streaming after a crash, or failed). Fall back to the newest visible
+    // variant so the turn still shows its latest good response.
+    const turnVariants = assistantVariantsByTurnId.get(turn.id) ?? [];
+    const fallbackVariantId = turnVariants.length
+      ? turnVariants[turnVariants.length - 1].id
       : null;
+    const activeVariant =
+      (activeVariantId ? assistantVariantsById.get(activeVariantId) : null) ??
+      (fallbackVariantId ? assistantVariantsById.get(fallbackVariantId) : null);
 
     if (activeVariant?.api_model_id) {
       result.push({
@@ -244,6 +293,7 @@ export async function listVisibleChatMessages(
         turnIndex: turn.turn_index,
         contentRaw: activeVariant.content_raw,
         createdAt: activeVariant.created_at,
+        status: activeVariant.status === "cancelled" ? "cancelled" : "completed",
         apiModelId: activeVariant.api_model_id,
         inputTokens: activeVariant.input_tokens,
         outputTokens: activeVariant.output_tokens,

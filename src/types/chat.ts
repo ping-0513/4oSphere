@@ -67,14 +67,10 @@ export type UserMessageInsertResult = {
   turn_index: number;
 };
 
-export type AssistantResponseInsertResult = {
-  assistant_response_variant_id: string;
+export type StartedAssistantResponse = {
+  variantId: string;
+  variantIndex: number;
 };
-
-export type RegeneratedAssistantResponseInsertResult =
-  AssistantResponseInsertResult & {
-    variant_index: number;
-  };
 
 export type AssistantVariantSummary = {
   id: string;
@@ -164,16 +160,6 @@ export type ConversationMessage = {
   contentRaw: string;
 };
 
-export type AssistantGenerationResult = {
-  apiModelId: Gpt4oApiModelId;
-  contentRaw: string;
-  inputTokens: number | null;
-  latencyMs: number;
-  outputTokens: number | null;
-  selectedSnapshot: Gpt4oSnapshotLabel;
-  settingsSnapshot: JsonValue;
-};
-
 export type PersistedChatMessage =
   | {
       id: string;
@@ -190,6 +176,7 @@ export type PersistedChatMessage =
       turnIndex: number;
       contentRaw: string;
       createdAt: string;
+      status: "cancelled" | "completed";
       apiModelId: Gpt4oApiModelId;
       inputTokens: number | null;
       outputTokens: number | null;
