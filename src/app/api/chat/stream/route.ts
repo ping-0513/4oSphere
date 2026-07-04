@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import {
   getLatestTurnRegenerationContext,
 } from "@/lib/assistant-variants";
+import type { AttachmentDescriptor } from "@/lib/attachments";
+import { buildResponseInputWithImages } from "@/lib/attachments-server";
 import { getVerifiedUserId } from "@/lib/auth";
 import {
   encodeStreamEvent,
@@ -57,12 +59,82 @@ function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
+const MAX_ATTACHMENTS_PER_MESSAGE = 4;
+const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+// Re-validates client-provided attachment descriptors. The RPC enforces the
+// same rules again inside the transaction; this keeps errors early and typed.
+function parseAttachmentDescriptors(
+  value: unknown,
+  userId: string,
+): AttachmentDescriptor[] | null {
+  if (value === undefined || value === null) {
+    return [];
+  }
+
+  if (!Array.isArray(value) || value.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    return null;
+  }
+
+  const descriptors: AttachmentDescriptor[] = [];
+
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) {
+      return null;
+    }
+
+    const record = entry as Record<string, unknown>;
+    const storagePath = record.storagePath;
+    const mimeType = record.mimeType;
+    const byteSize = record.byteSize;
+
+    if (
+      typeof storagePath !== "string" ||
+      !storagePath.startsWith(`${userId}/`) ||
+      storagePath.includes("..") ||
+      typeof mimeType !== "string" ||
+      !ALLOWED_ATTACHMENT_MIME_TYPES.has(mimeType) ||
+      typeof byteSize !== "number" ||
+      !Number.isInteger(byteSize) ||
+      byteSize <= 0 ||
+      byteSize > MAX_ATTACHMENT_BYTES
+    ) {
+      return null;
+    }
+
+    descriptors.push({
+      byteSize,
+      height: typeof record.height === "number" ? record.height : null,
+      mimeType,
+      originalName:
+        typeof record.originalName === "string"
+          ? record.originalName.slice(0, 200)
+          : null,
+      storagePath,
+      width: typeof record.width === "number" ? record.width : null,
+    });
+  }
+
+  return descriptors;
+}
+
 async function prepareSend(
   supabase: SupabaseClient,
   chatId: string,
   content: string,
+  attachments: AttachmentDescriptor[],
 ): Promise<PreparedGeneration> {
-  const result = await createUserMessageTurn(supabase, chatId, content);
+  const result = await createUserMessageTurn(
+    supabase,
+    chatId,
+    content,
+    attachments,
+  );
   const conversation = await listConversationMessages(supabase, chatId);
 
   return {
@@ -177,6 +249,15 @@ export async function POST(request: Request) {
     return errorResponse("ログインが必要です。", 401);
   }
 
+  const attachments = parseAttachmentDescriptors(
+    (body as { attachments?: unknown }).attachments,
+    userId,
+  );
+
+  if (attachments === null || (mode === "regenerate" && attachments.length)) {
+    return errorResponse("画像の指定が正しくありません。", 400);
+  }
+
   const snapshot: Gpt4oSnapshotLabel = selectedSnapshot;
   const apiModelId = getGpt4oApiModelId(snapshot);
   let prepared: PreparedGeneration;
@@ -186,7 +267,7 @@ export async function POST(request: Request) {
   try {
     prepared =
       mode === "send"
-        ? await prepareSend(supabase, chatId, content as string)
+        ? await prepareSend(supabase, chatId, content as string, attachments)
         : await prepareRegenerate(supabase, turnId as string, userId);
 
     const started = await startAssistantResponse(supabase, {
@@ -249,9 +330,13 @@ export async function POST(request: Request) {
       const startedAt = performance.now();
 
       try {
+        const input = await buildResponseInputWithImages(
+          supabase,
+          prepared.conversation,
+        );
         const result = await streamAssistantResponse({
           apiModelId,
-          messages: prepared.conversation,
+          input,
           onDelta: (text) => emit({ type: "delta", text }),
           responseSettings,
           signal: request.signal,

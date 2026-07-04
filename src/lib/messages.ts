@@ -1,8 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { AttachmentDescriptor } from "@/lib/attachments";
 import type {
   AssistantResponseVariantRow,
+  AttachmentRow,
   ConversationMessage,
+  MessageAttachment,
   PersistedChatMessage,
   StartedAssistantResponse,
   TurnActiveVariantRow,
@@ -58,11 +61,18 @@ export async function createUserMessageTurn(
   supabase: SupabaseClient,
   chatId: string,
   contentRaw: string,
+  attachments: AttachmentDescriptor[] = [],
 ) {
-  const { data, error } = await supabase.rpc("create_user_message_turn", {
-    p_chat_id: chatId,
-    p_content_raw: contentRaw,
-  });
+  const { data, error } = attachments.length
+    ? await supabase.rpc("create_user_message_turn_with_attachments", {
+        p_attachments: attachments,
+        p_chat_id: chatId,
+        p_content_raw: contentRaw,
+      })
+    : await supabase.rpc("create_user_message_turn", {
+        p_chat_id: chatId,
+        p_content_raw: contentRaw,
+      });
 
   if (error) {
     throw normalizeMessageError(error);
@@ -162,6 +172,7 @@ export async function listVisibleChatMessages(
     { data: messages, error: messagesError },
     { data: activeVariants, error: activeVariantsError },
     { data: assistantVariants, error: assistantVariantsError },
+    { data: attachments, error: attachmentsError },
   ] = await Promise.all([
     supabase
       .from("message_turns")
@@ -186,15 +197,49 @@ export async function listVisibleChatMessages(
       .eq("chat_id", chatId)
       .in("status", ["completed", "cancelled"])
       .is("deleted_at", null),
+    supabase
+      .from("attachments")
+      .select(
+        "id,user_message_id,storage_path,mime_type,byte_size,metadata,created_at",
+      )
+      .eq("chat_id", chatId)
+      .eq("kind", "image")
+      .is("deleted_at", null),
   ]);
 
   if (
     turnsError ||
     messagesError ||
     activeVariantsError ||
-    assistantVariantsError
+    assistantVariantsError ||
+    attachmentsError
   ) {
     throw new Error("Failed to load messages.");
+  }
+
+  const attachmentsByUserMessageId = new Map<string, MessageAttachment[]>();
+
+  for (const attachment of (attachments ?? []) as (Pick<
+    AttachmentRow,
+    "id" | "user_message_id" | "storage_path" | "mime_type" | "byte_size"
+  > & { metadata: { width?: number; height?: number } | null })[]) {
+    if (!attachment.user_message_id || !attachment.storage_path) {
+      continue;
+    }
+
+    const list =
+      attachmentsByUserMessageId.get(attachment.user_message_id) ?? [];
+
+    list.push({
+      id: attachment.id,
+      storagePath: attachment.storage_path,
+      mimeType: attachment.mime_type ?? "image/webp",
+      byteSize: attachment.byte_size,
+      width: attachment.metadata?.width ?? null,
+      height: attachment.metadata?.height ?? null,
+      signedUrl: null,
+    });
+    attachmentsByUserMessageId.set(attachment.user_message_id, list);
   }
 
   const messagesByTurnId = new Map(
@@ -270,6 +315,7 @@ export async function listVisibleChatMessages(
         turnIndex: turn.turn_index,
         contentRaw: message.content_raw,
         createdAt: message.created_at,
+        attachments: attachmentsByUserMessageId.get(message.id) ?? [],
       },
     ];
 
@@ -320,6 +366,14 @@ export async function listConversationMessages(
       ({
         role: message.role,
         contentRaw: message.contentRaw,
+        ...(message.role === "user" && message.attachments.length
+          ? {
+              attachments: message.attachments.map((attachment) => ({
+                mimeType: attachment.mimeType,
+                storagePath: attachment.storagePath,
+              })),
+            }
+          : {}),
       }) satisfies ConversationMessage,
   );
 }

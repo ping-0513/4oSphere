@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { createChatAction } from "@/app/chat/actions";
 import { AssistantMessageActions } from "@/components/assistant-message-actions";
+import { AttachmentThumbnail } from "@/components/attachment-thumbnail";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { NewChatForm } from "@/components/new-chat-submit-button";
 import { Button } from "@/components/ui/button";
@@ -129,6 +130,16 @@ export function MessageList({
             )}
             key={message.id}
           >
+            {message.role === "user" && message.attachments.length ? (
+              <div className="mb-1.5 flex flex-wrap justify-end gap-2">
+                {message.attachments.map((attachment) => (
+                  <AttachmentThumbnail
+                    attachment={attachment}
+                    key={attachment.id}
+                  />
+                ))}
+              </div>
+            ) : null}
             <div
               className={cn(
                 "rounded-3xl border px-4 py-3 shadow-sm backdrop-blur",
@@ -180,6 +191,19 @@ export function MessageList({
         ))}
         {showLocalUserMessage ? (
           <article className="ml-auto w-fit max-w-[78%] md:max-w-[70%]">
+            {stream.localImagePreviews.length ? (
+              <div className="mb-1.5 flex flex-wrap justify-end gap-2">
+                {stream.localImagePreviews.map((previewUrl) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- local blob preview
+                  <img
+                    alt="送信中の画像"
+                    className="max-h-48 max-w-full rounded-2xl border border-border/50 object-cover"
+                    key={previewUrl}
+                    src={previewUrl}
+                  />
+                ))}
+              </div>
+            ) : null}
             <div className="rounded-3xl border border-primary/20 bg-primary/78 px-4 py-3 text-primary-foreground shadow-sm shadow-primary/10 backdrop-blur">
               <div className="whitespace-pre-wrap text-sm leading-6">
                 {stream.localUserMessage}

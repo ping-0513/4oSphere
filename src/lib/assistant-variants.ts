@@ -77,6 +77,14 @@ export async function getLatestTurnRegenerationContext(
         ({
           role: message.role,
           contentRaw: message.contentRaw,
+          ...(message.role === "user" && message.attachments.length
+            ? {
+                attachments: message.attachments.map((attachment) => ({
+                  mimeType: attachment.mimeType,
+                  storagePath: attachment.storagePath,
+                })),
+              }
+            : {}),
         }) satisfies ConversationMessage,
     );
 

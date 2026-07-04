@@ -4,11 +4,14 @@
 
 export type ChatStreamRequestMode = "regenerate" | "send";
 
+import type { AttachmentDescriptor } from "@/lib/attachments";
+
 export type ChatStreamRequestBody = {
   mode: ChatStreamRequestMode;
   chatId: string;
   content?: string;
   turnId?: string;
+  attachments?: AttachmentDescriptor[];
   selectedSnapshot: string;
   settings: unknown;
 };

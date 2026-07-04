@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import type { AttachmentDescriptor } from "@/lib/attachments";
 import {
   readStreamEvents,
   type ChatStreamFinalStatus,
@@ -21,6 +22,7 @@ export type ChatStreamState = {
   mode: "regenerate" | "send" | null;
   chatId: string | null;
   localUserMessage: string | null;
+  localImagePreviews: string[];
   partialText: string;
   turnId: string | null;
   userMessageId: string | null;
@@ -34,6 +36,7 @@ const IDLE_STATE: ChatStreamState = {
   mode: null,
   chatId: null,
   localUserMessage: null,
+  localImagePreviews: [],
   partialText: "",
   turnId: null,
   userMessageId: null,
@@ -68,6 +71,15 @@ export function useChatStream({
   const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const stoppedRef = useRef(false);
+  const previewUrlsRef = useRef<string[]>([]);
+
+  const releasePreviews = useCallback(() => {
+    for (const url of previewUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+
+    previewUrlsRef.current = [];
+  }, []);
 
   const consume = useCallback(
     async (body: ReadableStream<Uint8Array>, mode: "regenerate" | "send") => {
@@ -95,6 +107,7 @@ export function useChatStream({
               // A failed regenerate changes nothing server-side, so a refresh
               // cannot reconcile the overlay. Drop it immediately.
               busyRef.current = false;
+              releasePreviews();
               setState({ ...IDLE_STATE, error: GENERIC_STREAM_ERROR });
             } else {
               setState((current) => ({
@@ -138,6 +151,7 @@ export function useChatStream({
         }
 
         busyRef.current = false;
+        releasePreviews();
 
         return {
           ...IDLE_STATE,
@@ -148,13 +162,14 @@ export function useChatStream({
       window.setTimeout(() => router.refresh(), 800);
       window.setTimeout(() => router.refresh(), 2500);
     },
-    [router],
+    [releasePreviews, router],
   );
 
   const start = useCallback(
     async (
       body: Omit<ChatStreamRequestBody, "selectedSnapshot" | "settings">,
       localUserMessage: string | null,
+      localImagePreviews: string[] = [],
     ) => {
       if (busyRef.current) {
         return false;
@@ -162,6 +177,7 @@ export function useChatStream({
 
       busyRef.current = true;
       stoppedRef.current = false;
+      previewUrlsRef.current = localImagePreviews;
 
       const controller = new AbortController();
 
@@ -172,6 +188,7 @@ export function useChatStream({
         mode: body.mode,
         chatId: body.chatId,
         localUserMessage,
+        localImagePreviews,
       });
 
       let response: Response;
@@ -189,6 +206,7 @@ export function useChatStream({
         });
       } catch {
         busyRef.current = false;
+        releasePreviews();
         setState({ ...IDLE_STATE, error: NETWORK_STREAM_ERROR });
 
         return false;
@@ -208,6 +226,7 @@ export function useChatStream({
         }
 
         busyRef.current = false;
+        releasePreviews();
         setState({ ...IDLE_STATE, error: message });
         router.refresh();
 
@@ -218,12 +237,17 @@ export function useChatStream({
 
       return true;
     },
-    [consume, responseSettings, router, selectedSnapshot],
+    [consume, releasePreviews, responseSettings, router, selectedSnapshot],
   );
 
   const send = useCallback(
-    (chatId: string, content: string) =>
-      start({ mode: "send", chatId, content }, content),
+    (
+      chatId: string,
+      content: string,
+      attachments: AttachmentDescriptor[] = [],
+      imagePreviews: string[] = [],
+    ) =>
+      start({ mode: "send", chatId, content, attachments }, content, imagePreviews),
     [start],
   );
 
@@ -267,10 +291,11 @@ export function useChatStream({
       }
 
       busyRef.current = false;
+      releasePreviews();
 
       return { ...IDLE_STATE, error: current.error };
     });
-  }, []);
+  }, [releasePreviews]);
 
   const clearError = useCallback(() => {
     setState((current) =>

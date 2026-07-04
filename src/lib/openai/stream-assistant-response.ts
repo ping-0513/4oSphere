@@ -7,7 +7,7 @@ import {
   composeResponseInstructions,
   type ResponseSettings,
 } from "@/lib/openai/response-settings";
-import type { ConversationMessage, Gpt4oApiModelId } from "@/types/chat";
+import type { Gpt4oApiModelId } from "@/types/chat";
 
 export class AssistantStreamAbortedError extends Error {
   constructor() {
@@ -30,18 +30,11 @@ export type AssistantStreamResult = {
 
 type StreamAssistantResponseParams = {
   apiModelId: Gpt4oApiModelId;
-  messages: ConversationMessage[];
+  input: ResponseInput;
   onDelta: (text: string) => void;
   responseSettings: ResponseSettings;
   signal: AbortSignal;
 };
-
-function toResponseInput(messages: ConversationMessage[]): ResponseInput {
-  return messages.map((message) => ({
-    role: message.role,
-    content: message.contentRaw,
-  }));
-}
 
 function isAbortError(error: unknown) {
   return (
@@ -56,7 +49,7 @@ function isAbortError(error: unknown) {
 // route can persist the partial text with status 'cancelled'.
 export async function streamAssistantResponse({
   apiModelId,
-  messages,
+  input,
   onDelta,
   responseSettings,
   signal,
@@ -72,7 +65,7 @@ export async function streamAssistantResponse({
   try {
     const stream = await client.responses.create(
       {
-        input: toResponseInput(messages),
+        input,
         instructions,
         ...(responseSettings.maxOutputTokens === null
           ? {}

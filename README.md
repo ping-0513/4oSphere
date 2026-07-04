@@ -108,6 +108,21 @@ title is still `New chat`, so a manual rename is not overwritten. Generated
 titles are rejected unless they are a single safe line of at most 40
 characters. A title-generation failure does not fail the saved conversation.
 
+Images can be attached to a message (up to 4). The browser downscales each
+image to at most 2048px on the long edge and re-encodes it as WebP (JPEG
+fallback, ~3 MB cap), stripping original metadata, then uploads it to the
+private `chat-attachments` Storage bucket under `{userId}/{chatId}/{uuid}`.
+Storage RLS restricts read/insert/delete to paths whose first folder equals
+`auth.uid()`. The message and its attachment rows are persisted atomically via
+the `create_user_message_turn_with_attachments` RPC, which re-validates the
+path prefix, MIME type, and byte size. When calling OpenAI, the server
+re-downloads each image with the user's own RLS-scoped client and inlines it
+as a base64 `input_image` data URL — no storage URL is ever sent to OpenAI —
+and regenerate sees the same images. Thumbnails in the message list use
+short-lived signed URLs generated at page load; a deleted or missing object
+degrades to a placeholder and text-only model input. A message body is still
+required (image-only sends are not supported).
+
 User edit, tools, and title-regeneration UI remain deferred.
 
 Regeneration appends an `assistant_response_variants` row to the same turn and

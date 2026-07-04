@@ -155,9 +155,20 @@ export type ChatTurnWithActiveVariant = {
   assistantVariants: AssistantResponseVariantRow[];
 };
 
+export type MessageAttachment = {
+  id: string;
+  storagePath: string;
+  mimeType: string;
+  byteSize: number | null;
+  width: number | null;
+  height: number | null;
+  signedUrl: string | null;
+};
+
 export type ConversationMessage = {
   role: "assistant" | "user";
   contentRaw: string;
+  attachments?: Pick<MessageAttachment, "mimeType" | "storagePath">[];
 };
 
 export type PersistedChatMessage =
@@ -168,6 +179,7 @@ export type PersistedChatMessage =
       turnIndex: number;
       contentRaw: string;
       createdAt: string;
+      attachments: MessageAttachment[];
     }
   | {
       id: string;

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
+import type { PendingImage } from "@/components/attachment-picker";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatHeader } from "@/components/chat-header";
 import { MessageList } from "@/components/message-list";
 import { MobileDrawer } from "@/components/mobile-drawer";
 import { ModelSettingsPanel } from "@/components/settings/model-settings-panel";
+import { uploadChatImages, type AttachmentDescriptor } from "@/lib/attachments";
 import { getChatDisplayTitle } from "@/lib/chat-display";
 import { useChatStream } from "@/lib/chat-stream/use-chat-stream";
 import { DEFAULT_GPT_4O_SNAPSHOT } from "@/lib/openai/models";
@@ -59,15 +61,39 @@ export function AppShell({
     reconcile(messages);
   }, [messages, reconcile]);
 
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const handleSend = useCallback(
-    (content: string) => {
+    async (content: string, images: PendingImage[]) => {
       if (!currentChat) {
-        return Promise.resolve(false);
+        return false;
       }
 
-      return chatStream.send(currentChat.id, content);
+      setUploadError(null);
+
+      let descriptors: AttachmentDescriptor[] = [];
+
+      if (images.length) {
+        try {
+          descriptors = await uploadChatImages(
+            profile.id,
+            currentChat.id,
+            images.map((entry) => entry.image),
+          );
+        } catch {
+          setUploadError("画像のアップロードに失敗しました。");
+
+          return false;
+        }
+      }
+
+      return chatStream.send(
+        currentChat.id,
+        content,
+        descriptors,
+        images.map((entry) => entry.previewUrl),
+      );
     },
-    [chatStream, currentChat],
+    [chatStream, currentChat, profile.id],
   );
   const handleRegenerate = useCallback(
     (turnId: string) => {
@@ -163,7 +189,7 @@ export function AppShell({
             busy={chatStream.state.phase !== "idle"}
             onSend={handleSend}
             onStop={chatStream.stop}
-            streamError={chatStream.state.error}
+            streamError={chatStream.state.error ?? uploadError}
             streaming={
               chatStream.state.phase === "streaming" ||
               chatStream.state.phase === "starting"

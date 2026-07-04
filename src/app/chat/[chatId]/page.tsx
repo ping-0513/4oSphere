@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell";
 import { LoginPanel } from "@/components/auth/login-panel";
+import { withAttachmentSignedUrls } from "@/lib/attachments-server";
 import { getAuthenticatedAppContext } from "@/lib/auth";
 import { getVisibleChatById, listVisibleChats } from "@/lib/chats";
 import { listVisibleChatMessages } from "@/lib/messages";
@@ -36,7 +37,10 @@ export default async function ChatPage({ params }: ChatPageProps) {
     notFound();
   }
 
-  const messages = await listVisibleChatMessages(auth.supabase, currentChat.id);
+  const messages = await withAttachmentSignedUrls(
+    auth.supabase,
+    await listVisibleChatMessages(auth.supabase, currentChat.id),
+  );
 
   return (
     <AppShell
