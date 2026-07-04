@@ -1,8 +1,5 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
-
-import type { ApiSettingSubcategory } from "@/lib/openai/api-setting-subcategories";
 import type { ResponseSettings } from "@/lib/openai/response-settings";
 import type { Gpt4oSnapshotLabel } from "@/types/chat";
 
@@ -10,7 +7,6 @@ type ResponseSettingsEffectivePreviewProps = {
   appliedSettings: ResponseSettings;
   dirty: boolean;
   selectedSnapshot: Gpt4oSnapshotLabel;
-  unusedSubcategories: readonly ApiSettingSubcategory[];
 };
 
 type SummaryRowProps = {
@@ -31,7 +27,6 @@ export function ResponseSettingsEffectivePreview({
   appliedSettings,
   dirty,
   selectedSnapshot,
-  unusedSubcategories,
 }: ResponseSettingsEffectivePreviewProps) {
   const sentRows: SummaryRowProps[] = [
     { label: "model / モデル", value: selectedSnapshot },
@@ -145,24 +140,6 @@ export function ResponseSettingsEffectivePreview({
           </p>
         )}
       </div>
-
-      <details className="rounded-lg border border-zinc-400/25 bg-zinc-400/5 p-3">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold leading-5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-          <ChevronDown aria-hidden="true" className="size-4" />
-          この画面ではまだ使わない項目（{unusedSubcategories.length}件）
-        </summary>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          以下は棚卸しのみです。入力欄・toggle・実行ボタンはなく、次回送信には入りません。
-        </p>
-        <ul className="mt-2 grid gap-1 text-xs leading-5 text-muted-foreground sm:grid-cols-2">
-          {unusedSubcategories.map((subcategory) => (
-            <li key={subcategory.id}>
-              {subcategory.categoryNumber}-{subcategory.subcategoryNumber}.{" "}
-              {subcategory.displayName}
-            </li>
-          ))}
-        </ul>
-      </details>
 
       <p className="text-xs leading-5 text-muted-foreground">
         この要約にAPI

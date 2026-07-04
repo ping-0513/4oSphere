@@ -106,75 +106,23 @@ and variant switching are intentionally limited to the latest visible turn.
 Older turns and user-only turns without a completed active assistant response
 cannot be operated on.
 
-The Settings > Model panel is a taxonomy shell for OpenAI API setting areas. It
-lists all 24 parent categories kept in `src/lib/openai/api-setting-categories.ts`
-with status badges, help text, search, filtering, and collapsible sections. It
-also shows child setting candidates from
-`src/lib/openai/api-setting-subcategories.ts` so broad API surfaces remain
-visible even when they are deferred. It does not expose API keys or execute
-administration APIs.
+The Settings > Model panel edits the settings that are actually used by the
+current chat generation path: the GPT-4o snapshot, developer instructions,
+custom user instructions, and the optional `max_output_tokens`, `temperature`,
+and `top_p` values. Optional numeric settings start unset; the UI sends them
+only after the user explicitly enables and enters a valid value, otherwise the
+OpenAI API default is used. Applied settings are restored within the same
+browser tab through `sessionStorage`; they are not account or database
+settings. The settings used for a generated response are written to
+`assistant_response_variants.settings_snapshot`. Title generation keeps its
+fixed prompt and model and does not use these chat response settings. The
+panel also shows a Japanese summary of the applied settings that will be used
+by the next normal send or regenerate; it never displays API keys, instruction
+contents, user-message contents, or conversation-history contents.
 
-Parent categories use the canonical display order defined in
-`API_SETTING_CATEGORY_CANONICAL_ORDER`, beginning with Responses and then
-Common. Child setting rows carry `officialName`, `japaneseName`, `displayName`,
-and `order`; search and status filters only remove non-matching rows and do not
-reorder the remaining metadata. The panel displays stable parent/child numbers,
-Japanese explanations, and visually separates editable settings, fixed values,
-display-only inventory rows, and server-managed settings.
-
-The Responses category now includes session-only detail controls for the current
-non-streaming chat generation path. Developer instructions and custom user
-instructions are separate text fields; the normal user message remains the
-composer body. For normal send and regenerate, the server validates these values
-and combines them with explicit section labels into the Responses API
-`instructions` field. Edits stay as draft values until the user applies them;
-only applied session settings are used by the next normal send or regenerate.
-Optional numeric settings (`max_output_tokens`, `temperature`, and `top_p`)
-start unset. The UI sends them only after the user explicitly enables and enters
-a valid value; otherwise the OpenAI API default is used.
-Applied settings are restored within the same browser tab through
-`sessionStorage`; they are not account or database settings. The settings used
-for a generated response are written to
-`assistant_response_variants.settings_snapshot` with schema version 2 for the
-generated assistant response, but they are not persisted to localStorage or a
-settings table. Title generation keeps its fixed prompt and model and does not
-use these chat response settings. Responses settings that are not explicitly
-connected to the current non-streaming chat path remain visible as fixed,
-planned, placeholder, unsupported, needs-confirmation, admin, or legacy rows and
-are not sent to the OpenAI API.
-
-The Responses settings section shows a Japanese summary of the applied settings
-that will be used by the next normal send or regenerate. It separates values
-that will be sent from optional values left to the OpenAI API default, and
-lists deferred Responses inventory behind a collapsed display-only section.
-The summary never displays API keys, instruction contents, user-message
-contents, or conversation-history contents. Resetting optional numeric settings
-changes only the draft until the user saves it.
-
-The settings inventory also provides plain-Japanese guidance for every child
-row: what it is, what changes, when to use it, a recommendation, and a risk
-note. Stable canonical numbers remain visible after search and filtering.
-Search and status filtering inspect both parent categories and child-setting
-metadata. Matching categories show the child match count, and expanded rows
-mark matching child settings without reordering the canonical inventory. Active
-search/filter conditions can be cleared together from the results UI.
-Editable, fixed/server-managed, inventory-only, needs-confirmation, and
-administrator-facing rows use distinct status labels and colors. The Responses
-inventory includes display-only coverage for additional Create Response fields
-and tool families found during the API reference audit; these rows do not
-enable streaming, tools, multimodal input, or additional API calls.
-Code interpreter/container, MCP, computer use, image generation, and
-shell/apply-patch tool rows are inventory-only safety references. They expose
-no input, toggle, execution action, saved setting, or API connection.
-The lower API-reference categories also include a broader display-only
-inventory for Moderations, Files, Uploads, Vector Stores, Models, Batches,
-Fine-tuning, Evals, Graders, Webhooks, Containers, Skills, ChatKit,
-Administration, Legacy APIs, and Chat Completions. Create, update, delete,
-cancel, pause, resume, file, and administrator operations remain descriptive
-rows only and cannot be executed from Settings.
-The lower-category inventory is split into category-range metadata modules and
-re-exported through one aggregate module. This keeps the UI import stable while
-making the large display-only inventory reviewable.
+The former display-only "API setting taxonomy" inventory (24 categories of
+placeholder rows describing unimplemented API surfaces) has been removed in
+favor of a functional settings panel that will grow parameter by parameter.
 
 ## Verification
 
