@@ -108,6 +108,17 @@ title is still `New chat`, so a manual rename is not overwritten. Generated
 titles are rejected unless they are a single safe line of at most 40
 characters. A title-generation failure does not fail the saved conversation.
 
+Image retention is configurable per account in Settings: keep forever
+(default), delete right after send, or auto-delete images older than N days
+(1–365). The days mode runs as a best-effort cleanup from authenticated page
+loads (Next.js `after()`), throttled to once per hour via a timestamp in the
+settings payload — no cron is required. Every thumbnail also has a manual
+delete button. Deleting an image removes the Storage object and soft-deletes
+the attachments row; the message text is kept and the thumbnail becomes a
+「削除済み」 placeholder. Regenerating a turn whose images were deleted falls
+back to text-only input. The settings panel shows the current storage usage
+(total bytes and image count).
+
 Images can be attached to a message (up to 4). The browser downscales each
 image to at most 2048px on the long edge and re-encodes it as WebP (JPEG
 fallback, ~3 MB cap), stripping original metadata, then uploads it to the
@@ -164,6 +175,19 @@ The panel also shows a Japanese summary of the applied settings used by the
 next send or regenerate; it never displays API keys, instruction contents,
 user-message contents, or conversation-history contents.
 
+## Applying database migrations
+
+The migrations in `supabase/migrations/` must be applied in filename order to
+the Supabase project before deploying. Phase 4 adds three new migrations:
+
+- `20260704090000_phase4a_streaming_assistant_response.sql` — streaming RPCs
+- `20260704120000_phase4b_chat_image_attachments.sql` — `chat-attachments`
+  bucket, storage policies, attachment RPC
+- `20260704150000_phase4c_user_settings.sql` — `user_settings` table + RPC
+
+Apply them with `supabase db push` (Supabase CLI) or by pasting each file into
+the Dashboard SQL editor in order.
+
 ## Verification
 
 ```powershell
@@ -175,3 +199,21 @@ npm run verify
 
 `npm run verify` runs the minimal lint and typecheck gate. Run
 `npm run build` separately for production build verification.
+
+### 動作確認チェックリスト（要 OPENAI_API_KEY / Supabase 環境）
+
+1. 送信すると回答が文字単位でストリーミング表示される。■ボタンで停止すると
+   途中までの回答が「生成を停止しました」バッジ付きで保存され、リロード後も
+   表示され、再生成できる。
+2. 初回の送信後にチャットタイトルが自動生成される（手動リネーム済みの場合は
+   上書きされない）。
+3. 画像を添付して送信するとサムネイルが表示され、モデルが画像の内容に言及
+   する。再生成でも画像の文脈が維持される。
+4. 設定 > モデル で各パラメータ（temperature、text.format、service_tier、
+   metadata など）を変更して保存すると、次の送信で生成された回答の
+   `assistant_response_variants.settings_snapshot` に反映される。設定は
+   ログアウト・別ブラウザでも維持される。不正値は日本語エラーになる。
+5. 画像の保持設定: 「送信後すぐ削除」で送信すると回答完了後に画像が削除済み
+   表示になる。「一定日数で自動削除」では期限切れ画像がページ再読込時に削除
+   される（1時間スロットル）。サムネイルの削除ボタンで個別削除でき、本文は
+   残る。設定画面の使用量表示が減少する。

@@ -163,6 +163,7 @@ export type MessageAttachment = {
   width: number | null;
   height: number | null;
   signedUrl: string | null;
+  deleted: boolean;
 };
 
 export type ConversationMessage = {

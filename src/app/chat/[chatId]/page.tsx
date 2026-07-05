@@ -1,8 +1,13 @@
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 
 import { AppShell } from "@/components/app-shell";
 import { LoginPanel } from "@/components/auth/login-panel";
-import { withAttachmentSignedUrls } from "@/lib/attachments-server";
+import {
+  getAttachmentStorageUsage,
+  runScheduledImageCleanup,
+  withAttachmentSignedUrls,
+} from "@/lib/attachments-server";
 import { getAuthenticatedAppContext } from "@/lib/auth";
 import { getVisibleChatById, listVisibleChats } from "@/lib/chats";
 import { listVisibleChatMessages } from "@/lib/messages";
@@ -29,14 +34,19 @@ export default async function ChatPage({ params }: ChatPageProps) {
     );
   }
 
-  const [chats, currentChat, userSettings] = await Promise.all([
+  const [chats, currentChat, userSettings, storageUsage] = await Promise.all([
     listVisibleChats(auth.supabase),
     getVisibleChatById(auth.supabase, chatId),
     loadUserSettings(auth.supabase),
+    getAttachmentStorageUsage(auth.supabase),
   ]);
 
   if (!currentChat) {
     notFound();
+  }
+
+  if (userSettings.imageRetention.mode === "days") {
+    after(() => runScheduledImageCleanup(auth.supabase, userSettings));
   }
 
   const messages = await withAttachmentSignedUrls(
@@ -51,6 +61,7 @@ export default async function ChatPage({ params }: ChatPageProps) {
       initialUserSettings={userSettings}
       messages={messages}
       profile={auth.profile}
+      storageUsage={storageUsage}
     />
   );
 }

@@ -3,6 +3,11 @@ import type { CompressedImage } from "@/lib/images/compress-image";
 
 export const CHAT_ATTACHMENTS_BUCKET = "chat-attachments";
 
+export type AttachmentStorageUsage = {
+  count: number;
+  totalBytes: number;
+};
+
 // Descriptor sent to POST /api/chat/stream after the browser uploaded the
 // object; the RPC re-validates every field before inserting attachment rows.
 export type AttachmentDescriptor = {

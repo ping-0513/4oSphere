@@ -10,12 +10,17 @@ import { ChatHeader } from "@/components/chat-header";
 import { MessageList } from "@/components/message-list";
 import { MobileDrawer } from "@/components/mobile-drawer";
 import { ModelSettingsPanel } from "@/components/settings/model-settings-panel";
-import { uploadChatImages, type AttachmentDescriptor } from "@/lib/attachments";
+import {
+  uploadChatImages,
+  type AttachmentDescriptor,
+  type AttachmentStorageUsage,
+} from "@/lib/attachments";
 import { getChatDisplayTitle } from "@/lib/chat-display";
 import { useChatStream } from "@/lib/chat-stream/use-chat-stream";
 import type { ResponseSettings } from "@/lib/openai/response-settings";
 import {
   USER_SETTINGS_SCHEMA_VERSION,
+  type ImageRetentionSetting,
   type UserSettingsPayload,
 } from "@/lib/openai/user-settings";
 import type { AuthenticatedProfile } from "@/types/auth";
@@ -32,6 +37,7 @@ type AppShellProps = {
   initialUserSettings: UserSettingsPayload;
   messages: PersistedChatMessage[];
   profile: AuthenticatedProfile;
+  storageUsage: AttachmentStorageUsage;
 };
 
 export function AppShell({
@@ -40,6 +46,7 @@ export function AppShell({
   initialUserSettings,
   messages,
   profile,
+  storageUsage,
 }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -154,6 +161,34 @@ export function AppShell({
     },
     [persistUserSettings, responseSettingsBySnapshot],
   );
+  const [imageRetention, setImageRetention] = useState(
+    initialUserSettings.imageRetention,
+  );
+  const handleImageRetentionApply = useCallback(
+    async (setting: ImageRetentionSetting) => {
+      try {
+        const result = await saveUserSettingsAction(
+          JSON.stringify({
+            imageRetention: setting,
+            responseSettingsBySnapshot,
+            schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
+            selectedSnapshot,
+          }),
+        );
+
+        if (!result.success) {
+          return { error: result.error ?? "設定を保存できませんでした。" };
+        }
+      } catch {
+        return { error: "設定を保存できませんでした。" };
+      }
+
+      setImageRetention(setting);
+
+      return { error: null };
+    },
+    [responseSettingsBySnapshot, selectedSnapshot],
+  );
 
   return (
     <main className="flex h-dvh min-h-dvh overflow-hidden bg-background text-foreground">
@@ -202,12 +237,15 @@ export function AppShell({
       </section>
       {settingsOpen ? (
         <ModelSettingsPanel
+          imageRetention={imageRetention}
+          onImageRetentionApply={handleImageRetentionApply}
           onOpenChange={handleSettingsOpenChange}
           onResponseSettingsApply={handleResponseSettingsApply}
           onSelectedSnapshotChange={handleSelectedSnapshotChange}
           open={settingsOpen}
           responseSettingsBySnapshot={responseSettingsBySnapshot}
           selectedSnapshot={selectedSnapshot}
+          storageUsage={storageUsage}
         />
       ) : null}
     </main>

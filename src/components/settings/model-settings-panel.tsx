@@ -4,10 +4,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useState } from "react";
 
+import { ImageRetentionSection } from "@/components/settings/image-retention-section";
 import { ModelSnapshotSelect } from "@/components/settings/model-snapshot-select";
 import { ResponseSettingsEffectivePreview } from "@/components/settings/response-settings-effective-preview";
 import { ResponsesSettingsSection } from "@/components/settings/responses-settings-section";
 import { Button } from "@/components/ui/button";
+import type { AttachmentStorageUsage } from "@/lib/attachments";
+import type { ImageRetentionSetting } from "@/lib/openai/user-settings";
 import {
   createResponseSettingsDraft,
   createResponseSettingsDraftBySnapshot,
@@ -20,6 +23,10 @@ import {
 import type { Gpt4oSnapshotLabel } from "@/types/chat";
 
 type ModelSettingsPanelProps = {
+  imageRetention: ImageRetentionSetting;
+  onImageRetentionApply: (
+    setting: ImageRetentionSetting,
+  ) => Promise<{ error: string | null }>;
   onOpenChange: (open: boolean) => void;
   onResponseSettingsApply: (
     snapshot: Gpt4oSnapshotLabel,
@@ -29,15 +36,19 @@ type ModelSettingsPanelProps = {
   open: boolean;
   responseSettingsBySnapshot: ResponseSettingsBySnapshot;
   selectedSnapshot: Gpt4oSnapshotLabel;
+  storageUsage: AttachmentStorageUsage;
 };
 
 export function ModelSettingsPanel({
+  imageRetention,
+  onImageRetentionApply,
   onOpenChange,
   onResponseSettingsApply,
   onSelectedSnapshotChange,
   open,
   responseSettingsBySnapshot,
   selectedSnapshot,
+  storageUsage,
 }: ModelSettingsPanelProps) {
   const [draftSettingsBySnapshot, setDraftSettingsBySnapshot] =
     useState<ResponseSettingsDraftBySnapshot>(() =>
@@ -187,6 +198,11 @@ export function ModelSettingsPanel({
               appliedSettings={selectedAppliedResponseSettings}
               dirty={responseSettingsDirty}
               selectedSnapshot={selectedSnapshot}
+            />
+            <ImageRetentionSection
+              imageRetention={imageRetention}
+              onImageRetentionApply={onImageRetentionApply}
+              storageUsage={storageUsage}
             />
           </div>
         </Dialog.Content>

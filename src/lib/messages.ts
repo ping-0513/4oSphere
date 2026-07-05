@@ -197,14 +197,15 @@ export async function listVisibleChatMessages(
       .eq("chat_id", chatId)
       .in("status", ["completed", "cancelled"])
       .is("deleted_at", null),
+    // Deleted attachments stay in the result (marked deleted) so the message
+    // can show a deleted-image placeholder instead of silently losing them.
     supabase
       .from("attachments")
       .select(
-        "id,user_message_id,storage_path,mime_type,byte_size,metadata,created_at",
+        "id,user_message_id,storage_path,mime_type,byte_size,metadata,created_at,deleted_at",
       )
       .eq("chat_id", chatId)
-      .eq("kind", "image")
-      .is("deleted_at", null),
+      .eq("kind", "image"),
   ]);
 
   if (
@@ -221,7 +222,12 @@ export async function listVisibleChatMessages(
 
   for (const attachment of (attachments ?? []) as (Pick<
     AttachmentRow,
-    "id" | "user_message_id" | "storage_path" | "mime_type" | "byte_size"
+    | "id"
+    | "user_message_id"
+    | "storage_path"
+    | "mime_type"
+    | "byte_size"
+    | "deleted_at"
   > & { metadata: { width?: number; height?: number } | null })[]) {
     if (!attachment.user_message_id || !attachment.storage_path) {
       continue;
@@ -238,6 +244,7 @@ export async function listVisibleChatMessages(
       width: attachment.metadata?.width ?? null,
       height: attachment.metadata?.height ?? null,
       signedUrl: null,
+      deleted: attachment.deleted_at !== null,
     });
     attachmentsByUserMessageId.set(attachment.user_message_id, list);
   }
@@ -361,19 +368,23 @@ export async function listConversationMessages(
 ) {
   const messages = await listVisibleChatMessages(supabase, chatId);
 
-  return messages.map(
-    (message) =>
-      ({
-        role: message.role,
-        contentRaw: message.contentRaw,
-        ...(message.role === "user" && message.attachments.length
-          ? {
-              attachments: message.attachments.map((attachment) => ({
-                mimeType: attachment.mimeType,
-                storagePath: attachment.storagePath,
-              })),
-            }
-          : {}),
-      }) satisfies ConversationMessage,
-  );
+  return messages.map((message) => {
+    const liveAttachments =
+      message.role === "user"
+        ? message.attachments.filter((attachment) => !attachment.deleted)
+        : [];
+
+    return {
+      role: message.role,
+      contentRaw: message.contentRaw,
+      ...(liveAttachments.length
+        ? {
+            attachments: liveAttachments.map((attachment) => ({
+              mimeType: attachment.mimeType,
+              storagePath: attachment.storagePath,
+            })),
+          }
+        : {}),
+    } satisfies ConversationMessage;
+  });
 }

@@ -72,21 +72,25 @@ export async function getLatestTurnRegenerationContext(
         message.turnIndex < targetTurn.turn_index ||
         (message.turnId === turnId && message.role === "user"),
     )
-    .map(
-      (message) =>
-        ({
-          role: message.role,
-          contentRaw: message.contentRaw,
-          ...(message.role === "user" && message.attachments.length
-            ? {
-                attachments: message.attachments.map((attachment) => ({
-                  mimeType: attachment.mimeType,
-                  storagePath: attachment.storagePath,
-                })),
-              }
-            : {}),
-        }) satisfies ConversationMessage,
-    );
+    .map((message) => {
+      const liveAttachments =
+        message.role === "user"
+          ? message.attachments.filter((attachment) => !attachment.deleted)
+          : [];
+
+      return {
+        role: message.role,
+        contentRaw: message.contentRaw,
+        ...(liveAttachments.length
+          ? {
+              attachments: liveAttachments.map((attachment) => ({
+                mimeType: attachment.mimeType,
+                storagePath: attachment.storagePath,
+              })),
+            }
+          : {}),
+      } satisfies ConversationMessage;
+    });
 
   return {
     chatId: targetTurn.chat_id,

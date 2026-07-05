@@ -6,7 +6,11 @@ import {
   serializeResponseSettings,
   validateResponseSettings,
 } from "@/lib/openai/response-settings";
-import { USER_SETTINGS_SCHEMA_VERSION } from "@/lib/openai/user-settings";
+import {
+  loadUserSettings,
+  parseImageRetentionSetting,
+  USER_SETTINGS_SCHEMA_VERSION,
+} from "@/lib/openai/user-settings";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Gpt4oSnapshotLabel } from "@/types/chat";
 
@@ -79,8 +83,17 @@ export async function saveUserSettingsAction(
     return { error: "ログインが必要です。", success: false };
   }
 
+  // The panel does not manage the cleanup throttle timestamp; keep the
+  // stored one so saving settings does not reset the cleanup schedule.
+  const currentSettings = await loadUserSettings(supabase);
+  const imageRetention =
+    parseImageRetentionSetting(record.imageRetention) ??
+    currentSettings.imageRetention;
+
   const { error } = await supabase.rpc("save_user_settings", {
     p_payload: {
+      imageRetention,
+      lastImageCleanupAt: currentSettings.lastImageCleanupAt,
       responseSettingsBySnapshot: validatedBySnapshot,
       schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
       selectedSnapshot,

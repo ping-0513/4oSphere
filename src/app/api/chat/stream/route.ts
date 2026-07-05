@@ -5,7 +5,10 @@ import {
   getLatestTurnRegenerationContext,
 } from "@/lib/assistant-variants";
 import type { AttachmentDescriptor } from "@/lib/attachments";
-import { buildResponseInputWithImages } from "@/lib/attachments-server";
+import {
+  buildResponseInputWithImages,
+  removeAttachmentsByPaths,
+} from "@/lib/attachments-server";
 import { getVerifiedUserId } from "@/lib/auth";
 import {
   encodeStreamEvent,
@@ -33,6 +36,7 @@ import {
   validateResponseSettings,
   type ResponseSettings,
 } from "@/lib/openai/response-settings";
+import { loadUserSettings } from "@/lib/openai/user-settings";
 import {
   getAbortedPartialContent,
   streamAssistantResponse,
@@ -263,6 +267,17 @@ export async function POST(request: Request) {
 
   const snapshot: Gpt4oSnapshotLabel = selectedSnapshot;
   const apiModelId = getGpt4oApiModelId(snapshot);
+  // "delete right after send" retention: resolved before streaming so the
+  // cleanup can run in the stream's final step.
+  let deleteAttachmentsAfterSend = false;
+
+  if (attachments.length) {
+    const userSettings = await loadUserSettings(supabase);
+
+    deleteAttachmentsAfterSend =
+      userSettings.imageRetention.mode === "after_send";
+  }
+
   let prepared: PreparedGeneration;
   let variantId: string;
   let variantIndex: number;
@@ -413,6 +428,17 @@ export async function POST(request: Request) {
             latencyMs,
           });
           emit({ type: "error", message: GENERIC_ERROR });
+        }
+      }
+
+      if (deleteAttachmentsAfterSend) {
+        try {
+          await removeAttachmentsByPaths(
+            supabase,
+            attachments.map((attachment) => attachment.storagePath),
+          );
+        } catch {
+          // Best-effort; the days-mode cleanup or manual delete can catch up.
         }
       }
 
