@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useState } from "react";
 
+import { AvailableModelsSection } from "@/components/settings/available-models-section";
 import { ImageRetentionSection } from "@/components/settings/image-retention-section";
 import { ModelSnapshotSelect } from "@/components/settings/model-snapshot-select";
 import { ResponseSettingsEffectivePreview } from "@/components/settings/response-settings-effective-preview";
@@ -184,6 +185,7 @@ export function ModelSettingsPanel({
                 selectedSnapshot={selectedSnapshot}
               />
             </section>
+            <AvailableModelsSection />
             <ResponsesSettingsSection
               dirty={responseSettingsDirty}
               draftSettings={selectedDraftResponseSettings}

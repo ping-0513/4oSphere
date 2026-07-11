@@ -1,17 +1,15 @@
 # 4oSphere agent operating rules
 
-4oSphere is currently the GPT-4o-only edition. Do not generalize architecture, UI, or settings for non-OpenAI/non-4o providers unless the user explicitly asks for it.
+**Read `docs/ARCHITECTURE.md` first.** It is the up-to-date map of the app
+(data flow, directory guide, DB rules, change recipes, roadmap) and supersedes
+the older `docs/PROJECT_SPEC.md` / `docs/IMPLEMENTATION_PLAN.md` where they
+conflict.
 
-## Mandatory skill usage
-
-Use these repo-local Codex skills when the trigger applies:
-
-- Use `$4osphere-implementation-strategy` before changing architecture, API boundaries, configuration schemas, persistence, request payload mapping, or settings UI behavior.
-- Use `$4osphere-settings-coverage` whenever work touches settings UI, model configuration, presets, defaults, request payload construction, or persisted settings.
-- Use `$4osphere-security-review` whenever a change touches credentials, storage, logs, external URLs, file upload, rendered content, tool execution, or prompt-building behavior.
-- Use `$4osphere-code-change-verification` before marking code changes complete.
-- Use `$4osphere-docs-sync` when behavior, settings, user-visible text, or operational workflow changes.
-- Use `$4osphere-pr-review` when preparing a pull request or reviewing a diff for merge readiness.
+Scope update (2026-07, owner-approved): 4oSphere started GPT-4o-only, but
+multi-provider support (Anthropic and other vendors, @mention model switching,
+multiple models in one chat) is now an approved roadmap direction. Follow the
+recipes in `docs/ARCHITECTURE.md` §6-§7 when working toward it; still plan
+provider additions explicitly rather than generalizing casually.
 
 ## Project principles
 

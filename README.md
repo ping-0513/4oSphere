@@ -1,7 +1,10 @@
 # 4oSphere
 
-4oSphere is the GPT-4o-only edition of the web chat app described in
-`docs/PROJECT_SPEC.md`.
+4oSphere is a streaming AI chat web app (Next.js + Supabase + OpenAI
+Responses API). It started as a GPT-4o-only edition; multi-provider support
+is now on the roadmap. See `docs/ARCHITECTURE.md` for the current
+architecture map, change recipes, and roadmap — it supersedes the older
+`docs/PROJECT_SPEC.md` where they conflict.
 
 ## Phase 0 foundation
 
@@ -163,6 +166,15 @@ reasons, and API parameters that are intentionally not exposed
 `reasoning.*`/`text.verbosity`, `prompt`, `include`/`stream_options`, `user`,
 `moderation`/`context_management`, and the Chat-Completions-only sampling
 penalties) are listed in the panel with the exact reason for each.
+
+The settings panel also fetches the live model catalog from the OpenAI API
+(GET /v1/models, cached for an hour) on demand, marking which models the
+app's generation allowlist can use. And an automated drift check
+(`src/lib/openai/api-surface.test.ts`) parses the installed openai SDK type
+definitions and fails `npm run verify` whenever an SDK update introduces
+Responses API parameters that have not yet been classified in the coverage
+ledger (`src/lib/openai/api-surface.ts`), so new API options cannot be
+silently missed.
 
 Settings are stored per account in the `user_settings` table (single
 versioned jsonb payload, one row per user, RLS-scoped, written via the
