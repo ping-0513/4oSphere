@@ -193,12 +193,18 @@ the Dashboard SQL editor in order.
 ```powershell
 npm run lint
 npm run typecheck
+npm run test
 npm run build
 npm run verify
 ```
 
-`npm run verify` runs the minimal lint and typecheck gate. Run
-`npm run build` separately for production build verification.
+`npm run verify` runs lint, typecheck, and the vitest unit tests. Run
+`npm run build` separately for production build verification. The unit tests
+cover the settings validation/request mapping (`response-settings.test.ts`),
+the persisted settings payload parsing (`user-settings.test.ts`), the SSE
+stream protocol round-trip (`protocol.test.ts`), and the conversation read
+path including the active-variant fallback and attachment joining
+(`messages.test.ts`).
 
 ### 動作確認チェックリスト（要 OPENAI_API_KEY / Supabase 環境）
 
