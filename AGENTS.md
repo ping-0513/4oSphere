@@ -3,7 +3,10 @@
 **Read `docs/ARCHITECTURE.md` first.** It is the up-to-date map of the app
 (data flow, directory guide, DB rules, change recipes, roadmap) and supersedes
 the older `docs/PROJECT_SPEC.md` / `docs/IMPLEMENTATION_PLAN.md` where they
-conflict.
+conflict. When implementing a feature that does not exist yet, follow
+`docs/IMPLEMENTATION_PLAYBOOK.md` — it contains the agreed build order,
+step-by-step instructions per feature, rejected designs that must not be
+re-proposed, and the owner's preferences for decision-making.
 
 Scope update (2026-07, owner-approved): 4oSphere started GPT-4o-only, but
 multi-provider support (Anthropic and other vendors, @mention model switching,
